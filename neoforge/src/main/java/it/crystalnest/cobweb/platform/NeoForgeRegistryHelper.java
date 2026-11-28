@@ -28,6 +28,7 @@ import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
 
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -71,12 +72,12 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
 
   @Override
   public List<RegistryDataLoader.RegistryData<?>> worldRegistries() {
-    return DataPackRegistriesHooks.getWorldRegistries();
+    return RegistryDataLoader.WORLD_REGISTRIES;
   }
 
   @Override
   public List<RegistryDataLoader.RegistryData<?>> reloadableRegistries() {
-    return DataPackRegistriesHooks.getReloadableRegistries();
+    return RegistryDataLoader.RELOADABLE_REGISTRIES;
   }
 
   @Override
@@ -128,16 +129,35 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
 
   /**
    * Saves the given event bus to register game objects.
+   * Initializes NeoForge's data-pack registry storage before consumer declarations can initialize {@link RegistryDataLoader}.
    *
    * @param bus {@link IEventBus}.
    */
   public void register(IEventBus bus) {
+    initializeDataPackRegistryStorage();
     this.bus = bus;
     bus.addListener((NewDatapackRegistryEvent event) -> {
       closeDataPackRegistries();
       dataPackRegistries.forEach(registry -> registry.accept(event));
       dataPackRegistries.clear();
     });
+  }
+
+  /**
+   * Initializes NeoForge's data-pack registry storage before pack declarations inspect native registry lists.
+   * <p>
+   * The storage and {@link RegistryDataLoader} reference each other during initialization.
+   * Starting with the storage allows the loader to populate the shared lists before the storage's initializer inspects them.
+   * This order supports dependent mods declaring registry-based inputs and outputs in their constructors.
+   *
+   * @throws IllegalStateException if the storage class is inaccessible to this service.
+   */
+  private static void initializeDataPackRegistryStorage() {
+    try {
+      MethodHandles.lookup().ensureInitialized(DataPackRegistriesHooks.class);
+    } catch (IllegalAccessException failure) {
+      throw new IllegalStateException("Cannot initialize NeoForge data-pack registry storage", failure);
+    }
   }
 
   /**

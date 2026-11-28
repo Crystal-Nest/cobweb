@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Nothing new.
 
+## [v2.0.1] - 2026/11/28
+
+- 26.3 only.
+- Fixed [#8](https://github.com/Crystal-Nest/cobweb/issues/8): world loading, data-pack reloading, and early pack declarations on newer NeoForge versions.
+- Updated NeoForge to 26.3.0.118, which is now the minimum required version.
+
 ## [v2.0.0] - 2026/11/20
 
 - Backported to 26.1.x and 26.2.
@@ -344,6 +350,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 [Unreleased]: https://github.com/crystal-nest/cobweb
 
 [README]: https://github.com/crystal-nest/cobweb#readme
+
+[v2.0.1]: https://github.com/crystal-nest/cobweb/releases?q=2.0.1
 
 [v2.0.0]: https://github.com/crystal-nest/cobweb/releases?q=2.0.0
 
