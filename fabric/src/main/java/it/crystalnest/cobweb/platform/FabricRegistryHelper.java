@@ -64,16 +64,18 @@ public final class FabricRegistryHelper extends RegistryHelper<FabricRegistryHel
   protected <R> CobwebRegister<R> createRegistry(ResourceKey<Registry<R>> registryKey, String namespace, CobwebRegistry.Settings settings) {
     // Validate the entry namespace before mutating the root registry.
     Identifier.fromNamespaceAndPath(namespace, "validation");
-    if (BuiltInRegistries.REGISTRY.containsKey(registryKey.identifier())) {
+    if (registryRoot(registryKey).containsKey(registryKey.identifier())) {
       throw new IllegalStateException(REGISTRY_EXISTS + registryKey.identifier());
     }
-    FabricRegistryBuilder<R, ?> builder = settings.defaultKey() == null
-      ? FabricRegistryBuilder.create(registryKey)
-      : FabricRegistryBuilder.createDefaulted(registryKey, settings.defaultKey());
-    if (settings.synced()) {
-      builder.attribute(RegistryAttribute.SYNCED);
+    if (isClientRegistry(registryKey)) {
+      FabricClientRegistryHelper.createRegistry(registryKey, settings);
+    } else {
+      FabricRegistryBuilder<R, ?> builder = settings.defaultKey() == null ? FabricRegistryBuilder.create(registryKey) : FabricRegistryBuilder.createDefaulted(registryKey, settings.defaultKey());
+      if (settings.synced()) {
+        builder.attribute(RegistryAttribute.SYNCED);
+      }
+      builder.buildAndRegister();
     }
-    builder.buildAndRegister();
     return of(registryKey, namespace);
   }
 
@@ -85,7 +87,8 @@ public final class FabricRegistryHelper extends RegistryHelper<FabricRegistryHel
   @Override
   @SuppressWarnings("unchecked")
   public <R> DeferredRegister<R> of(ResourceKey<? extends Registry<R>> registryKey, String namespace) {
-    return (DeferredRegister<R>) registries.computeIfAbsent(namespace, key -> new ConcurrentHashMap<>()).computeIfAbsent(registryKey.identifier(), key -> {
+    var root = registryRoot(registryKey);
+    return (DeferredRegister<R>) registries.computeIfAbsent(namespace, key -> new ConcurrentHashMap<>()).computeIfAbsent(registryKey, key -> {
       DeferredRegister<?> register;
       if (registryKey.equals(Registries.ITEM)) {
         register = new DeferredRegister.Items(namespace);
@@ -100,7 +103,8 @@ public final class FabricRegistryHelper extends RegistryHelper<FabricRegistryHel
       } else if (registryKey.equals(Registries.DATA_COMPONENT_TYPE) || registryKey.equals(Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE)) {
         register = new DeferredRegister.DataComponents(registryKey.equals(Registries.DATA_COMPONENT_TYPE) ? Registries.DATA_COMPONENT_TYPE : Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE, namespace);
       } else {
-        register = new DeferredRegister<>(registryKey, namespace);
+        var registry = (Registry<R>) root.get(registryKey.identifier()).orElseThrow().value();
+        register = isClientRegistry(registryKey) ? FabricClientRegistryHelper.of(registry, namespace) : new DeferredRegister<>(registry, namespace);
       }
       return register;
     });
@@ -138,7 +142,15 @@ public final class FabricRegistryHelper extends RegistryHelper<FabricRegistryHel
      */
     @SuppressWarnings("unchecked")
     private DeferredRegister(ResourceKey<? extends Registry<R>> registryKey, String namespace) {
-      this.registry = (Registry<R>) BuiltInRegistries.REGISTRY.get(registryKey.identifier()).orElseThrow().value();
+      this((Registry<R>) BuiltInRegistries.REGISTRY.get(registryKey.identifier()).orElseThrow().value(), namespace);
+    }
+
+    /**
+     * @param registry native registry in the selected root.
+     * @param namespace namespace of entries declared through this register.
+     */
+    DeferredRegister(Registry<R> registry, String namespace) {
+      this.registry = registry;
       this.namespace = namespace;
     }
 

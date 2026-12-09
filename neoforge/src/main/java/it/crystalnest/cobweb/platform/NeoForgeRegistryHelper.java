@@ -84,13 +84,20 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
 
   @Override
   protected <R> CobwebRegister<R> createRegistry(ResourceKey<Registry<R>> registryKey, String namespace, CobwebRegistry.Settings settings) {
-    if (!BuiltInRegistries.REGISTRY.containsKey(registryKey.identifier())) {
+    if (!registryRoot(registryKey).containsKey(registryKey.identifier())) {
       Register<R> register = of(registryKey, namespace);
       var builder = new RegistryBuilder<>(registryKey).sync(settings.synced());
       if (settings.defaultKey() != null) {
         builder.defaultKey(settings.defaultKey());
       }
-      register.customRegistry = builder.create();
+      var registry = builder.create();
+      var initializedBus = requireBus(registryKey, namespace);
+      if (isClientRegistry(registryKey)) {
+        NeoForgeClientRegistryHelper.install(registry, initializedBus);
+      } else {
+        initializedBus.addListener((NewRegistryEvent event) -> event.register(registry));
+      }
+      register.customRegistry = registry;
       return register;
     }
     throw new IllegalStateException("Cannot create a registry that already exists - " + registryKey);
@@ -104,14 +111,13 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
   @Override
   @SuppressWarnings("unchecked")
   public <R> Register<R> of(ResourceKey<? extends Registry<R>> registryKey, String namespace) {
-    return (Register<R>) registries.computeIfAbsent(namespace, key -> new ConcurrentHashMap<>()).computeIfAbsent(registryKey.identifier(), key -> {
-      var initializedBus = bus;
-      if (initializedBus == null) {
-        throw new IllegalStateException("Cannot open registry " + registryKey.identifier() + " for namespace " + namespace
-          + " before Cobweb's NeoForge registry service is ready. Set ordering = \"AFTER\" on the required Cobweb dependency in neoforge.mods.toml.");
-      }
+    boolean clientRegistry = usesClientRegistry(registryKey);
+    return (Register<R>) registries.computeIfAbsent(namespace, key -> new ConcurrentHashMap<>()).computeIfAbsent(registryKey, key -> {
+      var initializedBus = requireBus(registryKey, namespace);
       Register<?> register;
-      if (registryKey.equals(Registries.ITEM)) {
+      if (clientRegistry) {
+        register = NeoForgeClientRegistryHelper.of(registryKey, namespace);
+      } else if (registryKey.equals(Registries.ITEM)) {
         register = new Register.Items(namespace);
       } else if (registryKey.equals(Registries.BLOCK)) {
         register = new Register.Blocks(namespace);
@@ -129,6 +135,22 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
       register.register(initializedBus);
       return register;
     });
+  }
+
+  /**
+   * Returns the bus used for deferred registration after Cobweb initializes.
+   *
+   * @param key requested registry key.
+   * @param namespace entry namespace.
+   * @return Cobweb's mod event bus.
+   * @throws IllegalStateException if the registration service has not initialized.
+   */
+  private IEventBus requireBus(ResourceKey<?> key, String namespace) {
+    var initializedBus = bus;
+    if (initializedBus != null) {
+      return initializedBus;
+    }
+    throw new IllegalStateException("Cannot open registry " + key.identifier() + " for namespace " + namespace + " before Cobweb's registry service is ready. Set ordering = \"AFTER\" on the required Cobweb dependency in neoforge.mods.toml.");
   }
 
   /**
@@ -186,7 +208,7 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
     private final DeferredRegister<R> register;
 
     /**
-     * Registry created by this register, or {@code null} when the registry belongs to another namespace or loader.
+     * Registry created by this register, or {@code null} when the register only contributes entries.
      */
     @Nullable
     private volatile Registry<R> customRegistry;
@@ -200,24 +222,18 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
      * @param registryKey {@link DeferredRegister#registryKey}.
      * @param namespace {@link DeferredRegister#namespace}.
      */
-    private Register(ResourceKey<? extends Registry<R>> registryKey, String namespace) {
+    Register(ResourceKey<? extends Registry<R>> registryKey, String namespace) {
       register = DeferredRegister.create(registryKey, namespace);
       this.namespace = namespace;
     }
 
     /**
-     * Attaches deferred entry registration and installs any registry created by this register.
+     * Attaches deferred entry registration to the mod event bus.
      *
      * @param bus {@link IEventBus}.
      */
     public void register(IEventBus bus) {
       register.register(bus);
-      bus.addListener((NewRegistryEvent event) -> {
-        var registry = customRegistry;
-        if (registry != null) {
-          event.register(registry);
-        }
-      });
     }
 
     @Override
@@ -238,7 +254,7 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
         return registry;
       }
       var key = registryKey();
-      return (Registry<R>) BuiltInRegistries.REGISTRY.get(key.identifier()).orElseThrow(() -> new IllegalStateException("Missing registry: " + key)).value();
+      return (Registry<R>) registryRoot(key).get(key.identifier()).orElseThrow(() -> new IllegalStateException("Missing registry: " + key)).value();
     }
 
     @Override

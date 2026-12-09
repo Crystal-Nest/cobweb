@@ -2,6 +2,7 @@ package it.crystalnest.cobweb.platform.services;
 
 import it.crystalnest.cobweb.api.pack.dependency.VersionRange;
 import it.crystalnest.cobweb.platform.model.Environment;
+import it.crystalnest.cobweb.platform.model.PhysicalSide;
 import it.crystalnest.cobweb.platform.model.Platform;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.repository.Pack;
@@ -18,6 +19,13 @@ import java.util.NoSuchElementException;
  * Platform specific helper.
  */
 public interface PlatformHelper {
+  /**
+   * Returns the physical side selected by the mod loader.
+   *
+   * @return physical side of this game instance.
+   */
+  PhysicalSide physicalSide();
+
   /**
    * Checks if the game is currently in a development environment.
    *

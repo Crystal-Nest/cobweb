@@ -36,6 +36,7 @@ public final class CobwebRegistry {
    * Other namespaces can contribute through {@link #of(ResourceKey, String)} after creation.
    * Duplicate creation fails; obtaining an existing register does not create a registry.
    * Fabric installs the registry immediately. NeoForge creates it now and installs it at its event.
+   * A client-root key requires physical client setup and cannot synchronize numeric IDs.
    * This does not declare a JSON/data-pack registry.
    *
    * @param registryKey new registry key.
@@ -43,6 +44,8 @@ public final class CobwebRegistry {
    * @param settings native ID synchronization and default-entry settings.
    * @param <R> value type.
    * @return register that owns creation of the registry.
+   * @throws IllegalArgumentException if the registry uses an unsupported root or requests synchronization on the client root.
+   * @throws IllegalStateException if the registry already exists or a client registry is requested on a dedicated server.
    */
   public static <R> CobwebRegister<R> create(ResourceKey<Registry<R>> registryKey, String namespace, Settings settings) {
     return Services.REGISTRY.create(registryKey, namespace, settings);
@@ -148,6 +151,7 @@ public final class CobwebRegistry {
 
   /**
    * Provides a {@link CobwebRegister} for the specified mod and {@link Registry}.
+   * Use a registry from the client root during physical client setup.
    *
    * @param registry Minecraft {@link Registry}.
    * @param namespace mod ID.
@@ -160,11 +164,14 @@ public final class CobwebRegistry {
 
   /**
    * Provides a {@link CobwebRegister} for the specified mod and {@link Registry}.
+   * The key's root selects common or client registration. Use client keys during physical client setup.
    *
    * @param registryKey Minecraft {@link Registry} key.
    * @param namespace mod ID.
    * @param <R> register type.
    * @return {@link CobwebRegister}.
+   * @throws IllegalArgumentException if the registry uses an unsupported root.
+   * @throws IllegalStateException if a client registry is requested on a dedicated server.
    */
   public static <R> CobwebRegister<R> of(ResourceKey<? extends Registry<R>> registryKey, String namespace) {
     return Services.REGISTRY.of(registryKey, namespace);

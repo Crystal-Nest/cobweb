@@ -6,7 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+- Nothing new.
+
+## [v2.1.0] - 2026/12/09
+
 - Ported to Minecraft 26.4.
+- Added `PlatformQueries.physicalSide()` to report whether the game is running as a client or a dedicated server.
+- Added client-only registry creation and registration through `CobwebRegistry`, which selects the registry root from the key.
+- Added `CobwebClientRegistry` shortcuts for registering entity and block entity renderers from their type holders.
 
 ## [v2.0.1] - 2026/11/28
 
@@ -350,6 +357,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 [Unreleased]: https://github.com/crystal-nest/cobweb
 
 [README]: https://github.com/crystal-nest/cobweb#readme
+
+[v2.1.0]: https://github.com/crystal-nest/cobweb/releases?q=2.1.0
 
 [v2.0.1]: https://github.com/crystal-nest/cobweb/releases?q=2.0.1
 

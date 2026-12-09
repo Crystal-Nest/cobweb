@@ -2,14 +2,18 @@ package it.crystalnest.cobweb.platform.services;
 
 import com.mojang.serialization.Codec;
 import it.crystalnest.cobweb.Constants;
+import it.crystalnest.cobweb.api.platform.PlatformQueries;
 import it.crystalnest.cobweb.api.registry.CobwebDataPackRegistry;
 import it.crystalnest.cobweb.api.registry.CobwebEntry;
 import it.crystalnest.cobweb.api.registry.CobwebRegister;
 import it.crystalnest.cobweb.api.registry.CobwebRegistry;
 import it.crystalnest.cobweb.platform.Services;
+import it.crystalnest.cobweb.platform.model.PhysicalSide;
 import it.crystalnest.cobweb.platform.model.Platform;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryDataLoader;
@@ -39,15 +43,20 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
   protected static final String REGISTRY_EXISTS = "Registry already exists: ";
 
   /**
+   * Root identifier used by Minecraft's client registries. Kept in common code for dedicated-server validation.
+   */
+  private static final Identifier CLIENT_REGISTRY_ROOT = Identifier.withDefaultNamespace("client_root");
+
+  /**
    * Map linking all mods that use the API to all the registries they use.<br>
    * Used to avoid creating and registering multiple instances of the same register.
    */
-  protected final Map<String, Map<Identifier, T>> registries = new ConcurrentHashMap<>();
+  protected final Map<String, Map<ResourceKey<? extends Registry<?>>, T>> registries = new ConcurrentHashMap<>();
 
   /**
    * Keys created through this service, including registries not yet installed on NeoForge.
    */
-  private final Set<Identifier> createdRegistries = new HashSet<>();
+  private final Set<ResourceKey<? extends Registry<?>>> createdRegistries = new HashSet<>();
 
   /**
    * Whether the loader's declaration window has ended.
@@ -62,7 +71,47 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
   /**
    * Specialized views for custom component registries, sharing the canonical native register.
    */
-  private final Map<String, Map<Identifier, CobwebRegister.DataComponents>> componentRegisters = new ConcurrentHashMap<>();
+  private final Map<String, Map<ResourceKey<Registry<DataComponentType<?>>>, CobwebRegister.DataComponents>> componentRegisters = new ConcurrentHashMap<>();
+
+  /**
+   * Determines which built-in root owns the registry without loading client classes.
+   *
+   * @param key registry key to classify.
+   * @return whether the key belongs to the client root.
+   * @throws IllegalArgumentException if the key belongs to an unsupported root.
+   */
+  protected static boolean isClientRegistry(ResourceKey<?> key) {
+    var root = key.registry();
+    if (Registries.ROOT_REGISTRY_NAME.equals(root) || CLIENT_REGISTRY_ROOT.equals(root)) {
+      return CLIENT_REGISTRY_ROOT.equals(root);
+    }
+    throw new IllegalArgumentException("Unsupported registry root for " + key);
+  }
+
+  /**
+   * Checks that the requested registry's root is available on the physical side.
+   *
+   * @param key registry key identifying the root.
+   * @return whether the key uses the client root.
+   * @throws IllegalStateException if a client registry was requested on a dedicated server.
+   */
+  protected static boolean usesClientRegistry(ResourceKey<?> key) {
+    boolean clientRegistry = isClientRegistry(key);
+    if (!clientRegistry || PlatformQueries.physicalSide() == PhysicalSide.CLIENT) {
+      return clientRegistry;
+    }
+    throw new IllegalStateException("Cannot access client registry " + key + " on a dedicated server");
+  }
+
+  /**
+   * Finds the native registry root for the requested key after validating physical side access.
+   *
+   * @param key registry key identifying the root.
+   * @return native registry root.
+   */
+  protected static Registry<? extends Registry<?>> registryRoot(ResourceKey<?> key) {
+    return usesClientRegistry(key) ? ClientRegistryRoot.REGISTRY : BuiltInRegistries.REGISTRY;
+  }
 
   /**
    * Creates a static registry once, preserving native installation timing.
@@ -75,11 +124,14 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
    */
   public final synchronized <R> CobwebRegister<R> create(ResourceKey<Registry<R>> registryKey, String namespace, CobwebRegistry.Settings settings) {
     Objects.requireNonNull(settings);
-    if (createdRegistries.contains(registryKey.identifier())) {
+    if (isClientRegistry(registryKey) && settings.synced()) {
+      throw new IllegalArgumentException("Client registry " + registryKey + " cannot synchronize IDs");
+    }
+    if (createdRegistries.contains(registryKey)) {
       throw new IllegalStateException("Registry already created: " + registryKey.identifier() + " (requested entry namespace " + namespace + ")");
     }
     CobwebRegister<R> register = createRegistry(registryKey, namespace, settings);
-    createdRegistries.add(registryKey.identifier());
+    createdRegistries.add(registryKey);
     return register;
   }
 
@@ -106,11 +158,14 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
     if (dataPackRegistriesClosed) {
       throw new IllegalStateException("Data pack registry declarations have closed: " + id);
     }
-    if (createdRegistries.contains(id)) {
+    if (isClientRegistry(definition.key())) {
+      throw new IllegalArgumentException("Data pack registries require a common registry key: " + definition.key());
+    }
+    if (createdRegistries.contains(definition.key())) {
       throw new IllegalStateException("Registry already created: " + id);
     }
     addDataPackRegistry(definition, networkCodec);
-    createdRegistries.add(id);
+    createdRegistries.add(definition.key());
     dataPackDeclarations.merge(id.getNamespace(), 1, Integer::sum);
   }
 
@@ -130,11 +185,11 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
   public final void logEntryDeclarations() {
     String action = Services.PLATFORM.getPlatformName() == Platform.FABRIC ? "registered" : "queued";
     new TreeMap<>(registries).forEach((namespace, registers) -> {
-      var counts = new TreeMap<Identifier, Integer>();
+      var counts = new TreeMap<String, Integer>();
       registers.forEach((key, register) -> {
         int size = register.entries().size();
         if (size != 0) {
-          counts.put(key, size);
+          counts.put(isClientRegistry(key) ? key.toString() : key.identifier().toString(), size);
         }
       });
       if (!counts.isEmpty()) {
@@ -238,7 +293,7 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
   public CobwebRegister.DataComponents ofDataComponents(ResourceKey<Registry<DataComponentType<?>>> registryKey, String namespace) {
     CobwebRegister<DataComponentType<?>> register = of(registryKey, namespace);
     if (!(register instanceof CobwebRegister.DataComponents components)) {
-      return componentRegisters.computeIfAbsent(namespace, key -> new ConcurrentHashMap<>()).computeIfAbsent(registryKey.identifier(), key -> new ComponentRegister(register));
+      return componentRegisters.computeIfAbsent(namespace, key -> new ConcurrentHashMap<>()).computeIfAbsent(registryKey, key -> new ComponentRegister(register));
     }
     return components;
   }
@@ -269,6 +324,18 @@ public abstract class RegistryHelper<T extends CobwebRegister<?>> {
    * @return native creative mode tab builder.
    */
   public abstract CreativeModeTab.Builder createCreativeModeTabBuilder();
+
+  /**
+   * Holds the client root in a class that is loaded only after the physical side check.
+   */
+  private static final class ClientRegistryRoot {
+    /**
+     * Minecraft's native client root.
+     */
+    private static final Registry<? extends Registry<?>> REGISTRY = BuiltInClientRegistries.REGISTRY;
+
+    private ClientRegistryRoot() {}
+  }
 
   /**
    * A builder-convenience view; does not subscribe or queue another native register.
