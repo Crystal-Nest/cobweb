@@ -10,10 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [v2.1.0] - 2026/12/09
 
-- Ported to Minecraft 26.4.
 - Added `PlatformQueries.physicalSide()` to report whether the game is running as a client or a dedicated server.
-- Added client-only registry creation and registration through `CobwebRegistry`, which selects the registry root from the key.
-- Added `CobwebClientRegistry` shortcuts for registering entity and block entity renderers from their type holders.
+- Only for Minecraft 26.4:
+  * Ported to Minecraft 26.4.
+  * Added client-only registry creation and registration through `CobwebRegistry`, which selects the registry root from the key.
+  * Added `CobwebClientRegistry` shortcuts for registering entity and block entity renderers from their type holders.
 
 ## [v2.0.1] - 2026/11/28
 
