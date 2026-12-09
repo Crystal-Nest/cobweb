@@ -2,6 +2,7 @@ package it.crystalnest.cobweb.mixin;
 
 import it.crystalnest.cobweb.api.pack.delivery.AssetDelivery;
 import net.minecraft.network.Connection;
+import net.minecraft.network.ServerConnectionDetails;
 import net.minecraft.network.protocol.handshake.ClientIntentionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerHandshakePacketListenerImpl;
@@ -44,7 +45,8 @@ public abstract class ServerHandshakePacketListenerImplMixin {
   @Inject(method = "beginLogin", at = @At("HEAD"))
   private void onBeginLogin(ClientIntentionPacket packet, boolean transfer, CallbackInfo ci) {
     if (AssetDelivery.get(server) != null) {
-      AssetDelivery.rememberAddress(((ConnectionAccessor) connection).getDeliveryChannel(), packet.hostName(), packet.port());
+      var details = ServerConnectionDetails.fromIntentPacket(packet);
+      AssetDelivery.rememberAddress(((ConnectionAccessor) connection).getDeliveryChannel(), details.host(), details.port());
     }
   }
 }

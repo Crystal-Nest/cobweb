@@ -8,7 +8,8 @@ import it.crystalnest.cobweb.api.pack.query.PackQueryLifecycle;
 import it.crystalnest.cobweb.platform.Services;
 import it.crystalnest.cobweb.platform.services.PackHelper.PackDeclaration;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
@@ -37,7 +38,7 @@ public final class EditorPackPresentations {
   /**
    * Uploaded icons and failed icon lookups for the current editor state.
    */
-  private final Map<IconKey, Optional<Identifier>> textures = new HashMap<>();
+  private final Map<IconKey, Optional<EditorIcon>> textures = new HashMap<>();
 
   /**
    * Editor observations shared by current display patches, or {@code null} until the first lookup.
@@ -135,7 +136,13 @@ public final class EditorPackPresentations {
    */
   public void clear() {
     var manager = Minecraft.getInstance().getTextureManager();
-    textures.values().forEach(value -> value.ifPresent(manager::release));
+    textures.values().forEach(value -> value.ifPresent(icon -> {
+      try {
+        manager.release(icon.location());
+      } finally {
+        icon.texture().close();
+      }
+    }));
     textures.clear();
     values.clear();
     queries = null;
@@ -151,7 +158,7 @@ public final class EditorPackPresentations {
   @Nullable
   private Identifier texture(Pack pack, PackIcon icon) {
     var key = new IconKey(icon, icon.origin() == PackIcon.Origin.PACK ? pack.getId() : null);
-    return textures.computeIfAbsent(key, ignored -> load(pack, icon)).orElse(null);
+    return textures.computeIfAbsent(key, ignored -> load(pack, icon)).map(EditorIcon::location).orElse(null);
   }
 
   /**
@@ -160,9 +167,9 @@ public final class EditorPackPresentations {
    *
    * @param pack displayed pack, used for bundled icon lookup and diagnostics.
    * @param icon icon source and path.
-   * @return uploaded texture ID, or an empty result after a logged read or upload failure.
+   * @return uploaded icon, or an empty result after a logged read or upload failure.
    */
-  private static Optional<Identifier> load(Pack pack, PackIcon icon) {
+  private static Optional<EditorIcon> load(Pack pack, PackIcon icon) {
     try {
       var resource = icon.resource();
       NativeImage pixels = switch (icon.origin()) {
@@ -200,22 +207,33 @@ public final class EditorPackPresentations {
   }
 
   /**
-   * Registers decoded pixels as a client texture and transfers their ownership to the texture manager.
-   * Closes the pixels if registration fails.
+   * Uploads and closes decoded pixels, then registers the resulting texture with the texture manager.
+   * Retains ownership of the uploaded texture until the editor clears it.
    *
    * @param pixels decoded icon pixels owned by the caller.
-   * @return registered texture identifier.
+   * @return registered texture and its identifier.
    */
-  private static Identifier uploadIcon(NativeImage pixels) {
-    var id = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pack_editor/" + UUID.randomUUID());
-    try {
-      Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, pixels));
-      return id;
-    } catch (RuntimeException | Error failure) {
-      pixels.close();
-      throw failure;
+  private static EditorIcon uploadIcon(NativeImage pixels) {
+    try (pixels) {
+      var id = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pack_editor/" + UUID.randomUUID());
+      var texture = TextureResources.from2dImage(id::toString, pixels);
+      try {
+        Minecraft.getInstance().getTextureManager().registerProvider(id, new ExternalTextureProvider(texture));
+        return new EditorIcon(id, texture);
+      } catch (RuntimeException | Error failure) {
+        texture.close();
+        throw failure;
+      }
     }
   }
+
+  /**
+   * Associates an editor-owned texture with its texture manager location.
+   *
+   * @param location registered texture identifier.
+   * @param texture resources owned by the editor.
+   */
+  private record EditorIcon(Identifier location, TextureResources texture) {}
 
   /**
    * Contains resolved editor overrides for one pack.

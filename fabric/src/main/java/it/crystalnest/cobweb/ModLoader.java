@@ -17,7 +17,7 @@ public final class ModLoader implements ModInitializer {
     var loader = FabricLoader.getInstance();
     String version = version(loader);
     CommonModLoader.logSetup(CommonModLoader.COMMON_SETUP_STARTED, version, Platform.FABRIC.toString(), loader.getEnvironmentType().name());
-    CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> PackExportCommand.registerServer(dispatcher));
+    CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> PackExportCommand.registerServer(dispatcher, selection));
     CommonModLoader.logSetup("registration services ready; common setup completed", version, Platform.FABRIC.toString(), loader.getEnvironmentType().name());
   }
 

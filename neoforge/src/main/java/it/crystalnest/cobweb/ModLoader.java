@@ -30,7 +30,7 @@ public final class ModLoader {
     ((NeoForgeRegistryHelper) Services.REGISTRY).register(bus);
     ((NeoForgePackHelper) Services.PACK).register(bus);
     CommonModLoader.logSetup("registration services ready", version, Platform.NEOFORGE.toString(), side);
-    NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> PackExportCommand.registerServer(event.getDispatcher()));
+    NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> PackExportCommand.registerServer(event.getDispatcher(), event.getCommandSelection()));
     CommonModLoader.logSetup("common setup completed", version, Platform.NEOFORGE.toString(), side);
   }
 }

@@ -3,10 +3,12 @@ package it.crystalnest.cobweb.api.pack.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import it.crystalnest.cobweb.Constants;
 import it.crystalnest.cobweb.api.pack.query.PackExports;
 import it.crystalnest.cobweb.api.pack.query.PackQueries;
 import it.crystalnest.cobweb.api.pack.query.PackReference;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IdentifierArgument;
@@ -30,13 +32,19 @@ public final class PackExportCommand {
    * Adds a command available to dedicated-server administrators and the local world owner.
    *
    * @param dispatcher native command dispatcher.
+   * @param selection server command environment.
    */
-  public static void registerServer(CommandDispatcher<CommandSourceStack> dispatcher) {
-    dispatcher.register(Commands.literal(Constants.MOD_ID).then(Commands.literal("export").requires(PackExportCommand::canExport).then(Commands.argument("pack", IdentifierArgument.id()).executes(context -> {
+  public static void registerServer(CommandDispatcher<CommandSourceStack> dispatcher, Commands.CommandSelection selection) {
+    var permissions = selection == Commands.CommandSelection.DEDICATED ? CommandPermissionLevels.LEVEL_ADMINS : CommandPermissionLevels.LEVEL_ALL;
+    dispatcher.register(Commands.literal(Constants.MOD_ID).then(Commands.literal("export").requires(Commands.hasPermission(permissions)).then(Commands.argument("pack", IdentifierArgument.id()).executes(context -> {
       var source = context.getSource();
-      var server = source.getServer();
-      var pack = PackReference.logical(IdentifierArgument.getId(context, "pack"));
-      return export(PackQueries.forServer(server), pack, server, message -> source.sendSuccess(() -> message, false), source::sendFailure);
+      // Integrated world ownership is checked at execution because it cannot be expressed as a command permission level.
+      if (canExport(source)) {
+        var server = source.getServer();
+        var pack = PackReference.logical(IdentifierArgument.getId(context, "pack"));
+        return export(PackQueries.forServer(server), pack, server, message -> source.sendSuccess(() -> message, false), source::sendFailure);
+      }
+      throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
     }))));
   }
 
@@ -88,6 +96,6 @@ public final class PackExportCommand {
   private static boolean canExport(CommandSourceStack source) {
     var player = source.getPlayer();
     var server = source.getServer();
-    return Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_ADMINS).test(source) || player != null && !server.isDedicatedServer() && server.isSingleplayerOwner(new NameAndId(player.getGameProfile()));
+    return CommandPermissionLevels.LEVEL_ADMINS.check(source.permissions()) || player != null && !server.isDedicatedServer() && server.isSingleplayerOwner(new NameAndId(player.getGameProfile()));
   }
 }

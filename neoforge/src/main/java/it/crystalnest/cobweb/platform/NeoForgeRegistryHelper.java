@@ -24,6 +24,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DataPackRegistriesHooks;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
+import net.neoforged.neoforge.registries.NewRegistryEvent;
+import net.neoforged.neoforge.registries.RegistryBuilder;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NonNull;
@@ -82,14 +84,16 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
 
   @Override
   protected <R> CobwebRegister<R> createRegistry(ResourceKey<Registry<R>> registryKey, String namespace, CobwebRegistry.Settings settings) {
-    Register<R> register = of(registryKey, namespace);
-    register.register.makeRegistry(builder -> {
-      builder.sync(settings.synced());
+    if (!BuiltInRegistries.REGISTRY.containsKey(registryKey.identifier())) {
+      Register<R> register = of(registryKey, namespace);
+      var builder = new RegistryBuilder<>(registryKey).sync(settings.synced());
       if (settings.defaultKey() != null) {
         builder.defaultKey(settings.defaultKey());
       }
-    });
-    return register;
+      register.customRegistry = builder.create();
+      return register;
+    }
+    throw new IllegalStateException("Cannot create a registry that already exists - " + registryKey);
   }
 
   @Override
@@ -182,6 +186,12 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
     private final DeferredRegister<R> register;
 
     /**
+     * Registry created by this register, or {@code null} when the registry belongs to another namespace or loader.
+     */
+    @Nullable
+    private volatile Registry<R> customRegistry;
+
+    /**
      * Namespace.
      */
     private final String namespace;
@@ -196,12 +206,18 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
     }
 
     /**
-     * Wrapper around {@link DeferredRegister#register(IEventBus)}.
+     * Attaches deferred entry registration and installs any registry created by this register.
      *
      * @param bus {@link IEventBus}.
      */
     public void register(IEventBus bus) {
       register.register(bus);
+      bus.addListener((NewRegistryEvent event) -> {
+        var registry = customRegistry;
+        if (registry != null) {
+          event.register(registry);
+        }
+      });
     }
 
     @Override
@@ -215,8 +231,14 @@ public final class NeoForgeRegistryHelper extends RegistryHelper<NeoForgeRegistr
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Registry<R> registry() {
-      return register.getRegistry().get();
+      var registry = customRegistry;
+      if (registry != null) {
+        return registry;
+      }
+      var key = registryKey();
+      return (Registry<R>) BuiltInRegistries.REGISTRY.get(key.identifier()).orElseThrow(() -> new IllegalStateException("Missing registry: " + key)).value();
     }
 
     @Override

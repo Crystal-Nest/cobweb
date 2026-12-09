@@ -298,12 +298,12 @@ public final class GenerationContext implements CallbackRegistration.CapturedVal
    */
   DynamicOps<JsonElement> jsonOps() {
     checkOpen();
-    return phase.type() == PackType.CLIENT_RESOURCES ? JsonOps.INSTANCE : RegistryOps.create(JsonOps.INSTANCE, new RegistryOps.RegistryInfoLookup() {
+    return phase.type() == PackType.CLIENT_RESOURCES ? JsonOps.INSTANCE : RegistryOps.create(JsonOps.INSTANCE, new HolderGetter.Provider() {
       @Override
-      public <T> Optional<HolderGetter<T>> lookup(ResourceKey<? extends Registry<? extends T>> key) {
+      public <T> Optional<? extends HolderGetter<T>> lookup(ResourceKey<? extends Registry<? extends T>> key) {
         checkOpen();
         observations.unsupported();
-        return registries.lookup(key).map(value -> value);
+        return registries.lookup(key);
       }
     });
   }
