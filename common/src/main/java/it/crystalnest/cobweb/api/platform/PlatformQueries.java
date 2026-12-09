@@ -2,13 +2,14 @@ package it.crystalnest.cobweb.api.platform;
 
 import it.crystalnest.cobweb.platform.Services;
 import it.crystalnest.cobweb.platform.model.Environment;
+import it.crystalnest.cobweb.platform.model.PhysicalSide;
 import it.crystalnest.cobweb.platform.model.Platform;
 
 import java.util.List;
 import java.util.Optional;
 
 /**
- * Queries the active loader, launch environment, and loaded mods in the local game instance.
+ * Queries the active loader, physical side, launch environment, and loaded mods in the local game instance.
  * Mod queries are available once the loader makes its mod list available during initialization.
  */
 public final class PlatformQueries {
@@ -21,6 +22,16 @@ public final class PlatformQueries {
    */
   public static Platform loader() {
     return Services.PLATFORM.getPlatformName();
+  }
+
+  /**
+   * Returns the physical environment selected by the mod loader.
+   * The integrated server in singleplayer shares the {@link PhysicalSide#CLIENT} environment.
+   *
+   * @return physical side of this game instance.
+   */
+  public static PhysicalSide physicalSide() {
+    return Services.PLATFORM.physicalSide();
   }
 
   /**

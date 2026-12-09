@@ -2,8 +2,10 @@ package it.crystalnest.cobweb.platform;
 
 import it.crystalnest.cobweb.api.pack.dependency.VersionRange;
 import it.crystalnest.cobweb.api.pack.dependency.VersionRange.Bound.Inclusion;
+import it.crystalnest.cobweb.platform.model.PhysicalSide;
 import it.crystalnest.cobweb.platform.model.Platform;
 import it.crystalnest.cobweb.platform.services.PlatformHelper;
+import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.impl.resource.pack.FabricPack;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.SemanticVersion;
@@ -133,6 +135,11 @@ public final class FabricPlatformHelper implements PlatformHelper {
   @Override
   public Path getResourcePath(String modId, String path) {
     return FabricLoader.getInstance().getModContainer(modId).flatMap(container -> container.findPath(path)).orElseThrow();
+  }
+
+  @Override
+  public PhysicalSide physicalSide() {
+    return FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT ? PhysicalSide.CLIENT : PhysicalSide.DEDICATED_SERVER;
   }
 
   @Override

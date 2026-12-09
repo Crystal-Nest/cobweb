@@ -2,10 +2,13 @@ package it.crystalnest.cobweb.platform;
 
 import it.crystalnest.cobweb.api.pack.dependency.VersionRange;
 import it.crystalnest.cobweb.api.pack.dependency.VersionRange.Bound.Inclusion;
+import it.crystalnest.cobweb.platform.model.PhysicalSide;
 import it.crystalnest.cobweb.platform.model.Platform;
 import it.crystalnest.cobweb.platform.services.PlatformHelper;
 import net.minecraft.server.packs.repository.Pack;
+import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforgespi.language.IModInfo;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
@@ -120,6 +123,11 @@ public final class NeoForgePlatformHelper implements PlatformHelper {
   @Override
   public Path getResourcePath(String modId, String path) {
     return Path.of(ModList.get().getModContainerById(modId).orElseThrow().getModInfo().getOwningFile().getFile().getContents().findFile(path + "/pack.mcmeta").orElseThrow()).getParent();
+  }
+
+  @Override
+  public PhysicalSide physicalSide() {
+    return FMLEnvironment.getDist() == Dist.CLIENT ? PhysicalSide.CLIENT : PhysicalSide.DEDICATED_SERVER;
   }
 
   @Override
