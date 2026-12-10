@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Nothing new.
 
+## [v2.2.0] - 2026/12/10
+
+- Added `QuadriFunction` to the public API.
+
 ## [v2.1.0] - 2026/12/09
 
 - Added `PlatformQueries.physicalSide()` to report whether the game is running as a client or a dedicated server.
@@ -358,6 +362,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 [Unreleased]: https://github.com/crystal-nest/cobweb
 
 [README]: https://github.com/crystal-nest/cobweb#readme
+
+[v2.2.0]: https://github.com/crystal-nest/cobweb/releases?q=2.2.0
 
 [v2.1.0]: https://github.com/crystal-nest/cobweb/releases?q=2.1.0
 
